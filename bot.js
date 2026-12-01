@@ -4,7 +4,33 @@ const BOT_TOKEN = process.env.BOT_TOKEN || "YOUR_BOT_TOKEN_HERE";
 const GAME_URL =
   process.env.GAME_URL ||
   "https://jungle-treasure-lost-island-1084216047073.asia-south1.run.app/";
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const PORT = process.env.PORT || 3000;
+
+async function savePlayerToSupabase(user, referralCode) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/users?on_conflict=telegram_id`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates",
+      },
+      body: JSON.stringify({
+        telegram_id: user.id,
+        first_name: user.first_name || "Explorer",
+        username: user.username || null,
+        referral_code: referralCode || null,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  } catch (err) {
+    console.error("Supabase save error:", err);
+  }
+}
 
 async function sendTelegram(method, payload) {
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
@@ -26,6 +52,10 @@ async function handleUpdate(update) {
   if (text.startsWith("/start")) {
     const parts = text.split(/\s+/);
     const referralCode = parts[1] || null;
+
+    if (msg.from) {
+      await savePlayerToSupabase(msg.from, referralCode);
+    }
 
     const welcomeText =
       `🌴 *Welcome to Jungle Treasure: Lost Island, ${firstName}!*\n\n` +
