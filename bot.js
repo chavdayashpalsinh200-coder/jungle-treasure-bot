@@ -74,10 +74,10 @@ async function callTelegram(method, payload = {}) {
     const text = await res.text();
     const parsed = await safeParseJson(text, `Telegram ${method}`);
 
-    if (!res.ok && parsed.ok !== false) {
+    if (!res.ok || parsed.ok === false) {
       return {
         ok: false,
-        error_code: res.status,
+        error_code: parsed.error_code || res.status,
         description: parsed.description || text,
       };
     }
@@ -89,6 +89,17 @@ async function callTelegram(method, payload = {}) {
       description: `Network error calling ${method}: ${err.message}`,
     };
   }
+}
+
+async function ensureMenuButton() {
+  const res = await callTelegram("setChatMenuButton", {
+    menu_button: {
+      type: "web_app",
+      text: "Play",
+      web_app: { url: GAME_URL },
+    },
+  });
+  console.log("setChatMenuButton:", res.ok, res.description || "");
 }
 
 async function handleIncomingUpdate(update) {
@@ -109,10 +120,10 @@ async function handleIncomingUpdate(update) {
     }
 
     const welcomeText = [
-      `🌴 *Welcome to Jungle Treasure: Lost Island, ${firstName}!*`,
+      `🌴 Welcome to Jungle Treasure: Lost Island, ${firstName}!`,
       `💎 Dig gems, evolve across 6 stages, open mystery chests & claim daily rewards.`,
-      referralCode ? `🎁 Referral code applied: \`${referralCode}\`` : ``,
-      `Tap *Play Game* below to start!`,
+      referralCode ? `🎁 Referral code applied: ${referralCode}` : "",
+      `Tap Play Game below to start!`,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -120,7 +131,6 @@ async function handleIncomingUpdate(update) {
     const sent = await callTelegram("sendMessage", {
       chat_id: chatId,
       text: welcomeText,
-      parse_mode: "Markdown",
       reply_markup: {
         inline_keyboard: [
           [
@@ -144,6 +154,8 @@ async function startPolling() {
   }
 
   await callTelegram("deleteWebhook", { drop_pending_updates: false });
+  await ensureMenuButton();
+
   let offset = 0;
   console.log("Bot polling started...");
 
